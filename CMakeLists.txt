@@ -6,7 +6,7 @@ option(COPY_PSC "Copies any script sources to the MO2 directory (if specified). 
 
 # -------- Project ----------
 project(
-	TemplateProject
+	VSU_SKSE
 	VERSION 1.0.0
 	LANGUAGES CXX
 )

@@ -1,4 +1,4 @@
-Scriptname SEA_TemplateProject
+Scriptname VSUFramework
 
 Int[] Function GetVersion() Global Native
 

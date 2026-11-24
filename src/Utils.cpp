@@ -35,10 +35,6 @@ namespace Utils
 
 		std::ranges::sort(files);
 
-		for (const auto& file : files) {
-			logger::info("  Rule file: {}", file.filename().string());
-		}
-
 		if (files.empty()) {
 			logger::warn("No *_VSU.ini files found in {}", folder.string());
 		}
