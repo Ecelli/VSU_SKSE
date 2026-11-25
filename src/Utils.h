@@ -2,10 +2,30 @@
 
 #include <filesystem>
 #include <vector>
+#include <string_view>
+
+namespace RE
+{
+	class TESForm;
+}
+
+namespace Rules
+{
+	// Rebuilds the rule database.
+	void Load();
+
+	// Returns the item's state (1..3), or 0 when the item is unknown.
+	int GetState(std::string_view modID, const RE::TESForm* item, bool female);
+
+	// Returns the item linked to newState, or nullptr when there is none.
+	RE::TESForm* GetTarget(std::string_view modID, const RE::TESForm* item, int newState, bool female);
+}
 
 namespace Utils
 {
-	inline constexpr std::string_view RULE_SUFFIX = "_VSU.ini"sv;
+	// TODO: relax matching to be case insensitive. The user guide requires _VSU.ini, but Windows
+	// filesystems are case insensitive
+	inline constexpr std::string_view kRuleSuffix = "_VSU.ini"sv;
 
 	// Returns the rule files found in the rule folder, sorted deterministically.
 	// A missing folder is treated as an empty database.
