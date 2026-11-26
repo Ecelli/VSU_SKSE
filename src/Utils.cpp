@@ -2,10 +2,17 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cstddef>
+#include <cstdint>
+#include <fstream>
+#include <iterator>
 #include <map>
+#include <optional>
+#include <sstream>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -14,22 +21,133 @@ namespace
 {
 	struct Rule
 	{
-		std::array<RE::TESForm*, 3> forms{};
+		std::array<std::uint32_t, 3> forms{};
 		bool male{};
 		bool female{};
 	};
 
-	struct ModData
+	struct Entry
 	{
-		// Authoring record, used to report conflicts and to rebuild the lookups below.
-		std::vector<Rule> rules;
-		// Per-sex lookups: {rule index, state}. State is per (modID, form, sex), because a rule
-		// may enable only one sex, so the same form can have a different state for each sex.
-		std::unordered_map<const RE::TESForm*, std::pair<std::size_t, int>> male;
-		std::unordered_map<const RE::TESForm*, std::pair<std::size_t, int>> female;
+		std::size_t rule{};
+		int state{};
 	};
 
-	std::map<std::string, ModData, std::less<>> g_mod_data;
+    using FormMap = std::unordered_map<std::uint32_t, Entry>;
+
+	struct ModData
+	{
+		// Authoring record: feeds the per-sex lookups below and carries rule data for conflicts.
+		std::vector<Rule> rules;
+		// Per-sex lookups keyed by form, because a rule may enable only one sex.
+		FormMap male;
+		FormMap female;
+	};
+
+	using Database = std::map<std::string, ModData, std::less<>>;
+
+	Database g_modData;
+
+	struct Stats
+	{
+		int rules{};
+		int conflicts{};
+		int unresolved{};
+	};
+
+    [[nodiscard]] std::string_view Trim(std::string_view text)
+    {
+        static constexpr std::string_view Whitespace = " \t\r\n\f\v";
+        auto first = text.find_first_not_of(Whitespace);
+        if (first == std::string_view::npos) return {};
+        auto last = text.find_last_not_of(Whitespace);
+        return text.substr(first, last - first + 1);
+    } 
+
+	// Converts HEX to INT (sugin uint32_t) from an "0x" prefixed hexadecimal form ID.
+	[[nodiscard]] std::optional<std::uint32_t> FormID_toInt(std::string_view text)
+	{
+		if (text.size() < 3 || text[0] != '0' || (text[1] != 'x' && text[1] != 'X')) {
+			return std::nullopt;
+		}
+
+		text.remove_prefix(2);
+		std::uint32_t value{};
+		const auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), value, 16);
+		if (ec != std::errc{} || end != text.data() + text.size()) {
+			return std::nullopt;
+		}
+		return value;
+	}
+
+    // Splits a rule line into exactly six trimmed fields. Return True if successful
+	[[nodiscard]] bool SplitFields(std::string_view line, std::array<std::string_view, 6>& fields)
+	{
+		std::size_t count = 0;
+		while (true) {
+			const auto sep = line.find('|');
+			if (count == fields.size()) {
+				return false;
+			}
+			fields[count++] = Trim(line.substr(0, sep));
+			if (sep == std::string_view::npos) {
+				break;
+			}
+			line.remove_prefix(sep + 1);
+		}
+		return count == fields.size();
+	}
+
+	// Case-insensitive equality, since Papyrus string comparisons ignored case.
+	[[nodiscard]] bool IEquals(std::string_view a, std::string_view b)
+	{
+		const util::iless less;
+		return !less(a, b) && !less(b, a);
+	}
+
+	// Normalizes all item types to a unique identifier or NONE
+    [[nodiscard]] std::uint32_t ResolveItem(std::string_view text, RE::TESDataHandler& handler)
+    {
+        text = Trim(text);
+        if (text.empty() || IEquals(text, "NONE"))
+            return 0;
+        
+        if (const auto sep = text.find('~'); sep != std::string_view::npos) {
+            if (auto id = FormID_toInt(text.substr(0, sep))) {
+                if (auto* form = handler.LookupForm(*id & 0xFFFFFF, std::string(Trim(text.substr(sep + 1)))))
+                    return form->formID;
+            }
+            return 0;
+        }
+        
+        if (auto id = FormID_toInt(text)) {
+            if (auto* form = RE::TESForm::LookupByID(*id & 0xFFFFFF))
+                return form->formID;
+            return 0;
+        }
+        
+        if (auto* form = RE::TESForm::LookupByEditorID(std::string(text)))
+            return form->formID;
+        
+        return 0;
+    } 
+
+
+	// Rewrites CRLF and lone CR to LF so line numbers stay physical.
+	void NormalizeNewlines(std::string& text)
+	{
+		std::size_t out = 0;
+		for (std::size_t i = 0; i < text.size(); ++i) {
+			if (text[i] != '\r') {
+				text[out++] = text[i];
+				continue;
+			}
+			text[out++] = '\n';
+			if (i + 1 < text.size() && text[i + 1] == '\n') {
+				++i;
+			}
+		}
+		text.resize(out);
+	}
 
 	// Case-sensitive suffix check on the native path, avoiding a std::string conversion per entry.
 	bool PathEndsWith(const std::filesystem::path& path, const std::filesystem::path& suffix)
@@ -38,23 +156,159 @@ namespace
 		const auto& tail = suffix.native();
 		return name.size() >= tail.size() && name.compare(name.size() - tail.size(), tail.size(), tail) == 0;
 	}
+
+	void LoadFile(const std::filesystem::path& file, Database& db, Stats& stats)
+	{
+		std::ifstream input{ file, std::ios::binary };
+		if (!input) {
+			logger::error("Cannot read VSU rule file {}", file.filename().string());
+			return;
+		}
+
+		std::string data{ std::istreambuf_iterator<char>{ input }, std::istreambuf_iterator<char>{} };
+		if (data.starts_with("\xEF\xBB\xBF")) {
+			data.erase(0, 3);
+		}
+		NormalizeNewlines(data);
+
+		auto* handler = RE::TESDataHandler::GetSingleton();
+		if (!handler) {
+			logger::error("Cannot resolve VSU rules: data handler is not available");
+			return;
+		}
+
+		const auto fileName = file.filename().string();
+		int lineNo = 0;
+		auto parseItem = [&](std::string_view field) -> std::uint32_t {
+            return ResolveItem(field, *handler);
+        };
+
+
+        std::istringstream stream{ data };
+		std::string lineBuffer;
+		while (std::getline(stream, lineBuffer)) {
+			++lineNo;
+			const auto line = Trim(lineBuffer);
+			if (line.empty() || line.front() == '#') {
+				continue;
+			}
+
+			std::array<std::string_view, 6> fields{};
+			if (!SplitFields(line, fields)) {
+				logger::warn("{}:{}: expected 6 '|' separated fields", fileName, lineNo);
+				continue;
+			}
+
+			const std::string_view modID = fields[0];
+			if (modID.empty()) {
+				logger::warn("{}:{}: empty mod ID", fileName, lineNo);
+				continue;
+			}
+
+			const bool male = fields[4] == "1";
+			const bool female = fields[5] == "1";
+			if (!male && !female) {
+				logger::warn("{}:{}: rule enables neither male nor female, skipped", fileName, lineNo);
+				continue;
+			}
+
+			Rule rule;
+			rule.forms = { parseItem(fields[1]), parseItem(fields[2]), parseItem(fields[3]) };
+			rule.male = male;
+			rule.female = female;
+			if (!rule.forms[0] && !rule.forms[1] && !rule.forms[2]) {
+				continue;
+			}
+
+			auto mod = db.find(modID);
+			if (mod == db.end()) {
+				mod = db.try_emplace(std::string{ modID }).first;
+			}
+
+			const auto ruleIndex = mod->second.rules.size();
+			mod->second.rules.push_back(rule);
+			++stats.rules;
+
+			auto insert = [&](FormMap& map, std::uint32_t form, const Entry& entry) {
+				const auto [it, inserted] = map.try_emplace(form, entry);
+				if (!inserted) {
+					logger::warn("{}:{}: duplicate form in mod '{}' (state {} -> {}), keeping the last rule",
+						fileName, lineNo, modID, it->second.state, entry.state);
+					++stats.conflicts;
+				}
+				it->second = entry;
+			};
+
+			for (std::size_t i = 0; i < rule.forms.size(); ++i) {
+				if (!rule.forms[i]) {
+					continue;
+				}
+				const Entry entry{ ruleIndex, static_cast<int>(i) + 1 };
+				if (male) {
+					insert(mod->second.male, rule.forms[i], entry);
+				}
+				if (female) {
+					insert(mod->second.female, rule.forms[i], entry);
+				}
+			}
+		}
+	}
 }
 
 namespace Rules
 {
 	void Load()
 	{
-		g_mod_data.clear();
+		logger::info("Rebuilding VSU rule database..."sv);
+		g_modData.clear();
+
+		Stats stats;
+		for (const auto& file : Utils::FindRuleFiles()) {
+			LoadFile(file, g_modData, stats);
+		}
+
+		logger::info("VSU rules: {} rule(s), {} conflict(s), {} unresolved form(s)"sv,
+			stats.rules, stats.conflicts, stats.unresolved);
 	}
 
-	int GetState(std::string_view, const RE::TESForm*, bool)
+    FormMap GetItemFormMap(std::string_view modID, std::uint32_t item, bool female)
+    {
+		if (!item) {
+			return FormMap();
+		}
+		const auto modData = g_modData.find(modID);
+		if (modData == g_modData.end()) {
+			return FormMap();
+		}
+		return female ? modData->second.female : modData->second.male;
+    }
+
+	int GetItemState(std::string_view modID, std::uint32_t item, bool female)
 	{
-		return 0;
+
+		const auto& map = GetItemFormMap(modID, item, female);
+		const auto entry = map.find(item);
+		return entry == map.end() ? 0 : entry->second.state;
 	}
 
-	RE::TESForm* GetTarget(std::string_view, const RE::TESForm*, int, bool)
+	std::uint32_t GetTargetItem(std::string_view modID, std::uint32_t item, int newState, bool female)
 	{
-		return nullptr;
+		if (newState < 1 || newState > 3) {
+			return 0;
+		}
+		const auto modData = g_modData.find(modID);
+		if (modData == g_modData.end()) {
+			return 0;
+		}
+		const auto& map = GetItemFormMap(modID, item, female);
+        const auto entry = map.find(item);
+		if (entry == map.end()) {
+			return 0;
+		}
+
+		// Targets come from the same rule that owns the item, so independent item groups per
+		// modID never cross over.
+		return modData->second.rules[entry->second.rule].forms[newState - 1];
 	}
 }
 

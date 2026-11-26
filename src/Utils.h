@@ -15,10 +15,11 @@ namespace Rules
 	void Load();
 
 	// Returns the item's state (1..3), or 0 when the item is unknown.
-	int GetState(std::string_view modID, const RE::TESForm* item, bool female);
+	// State is per (modID, item, sex), since a rule may enable only one sex.
+	int GetState(std::string_view modID, RE::TESForm* item, bool female);
 
 	// Returns the item linked to newState, or nullptr when there is none.
-	RE::TESForm* GetTarget(std::string_view modID, const RE::TESForm* item, int newState, bool female);
+	RE::TESForm* GetTarget(std::string_view modID, RE::TESForm* item, int newState, bool female);
 }
 
 namespace Utils
