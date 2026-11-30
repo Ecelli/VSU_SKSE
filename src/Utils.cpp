@@ -21,6 +21,7 @@ namespace
 {
 	struct Rule
 	{
+        std::string modID;
 		std::array<std::uint32_t, 3> forms{};
 		bool male{};
 		bool female{};
@@ -46,13 +47,6 @@ namespace
 	using Database = std::map<std::string, ModData, std::less<>>;
 
 	Database g_modData;
-
-	struct Stats
-	{
-		int rules{};
-		int conflicts{};
-		int unresolved{};
-	};
 
     [[nodiscard]] std::string_view Trim(std::string_view text)
     {
@@ -157,19 +151,91 @@ namespace
 		return name.size() >= tail.size() && name.compare(name.size() - tail.size(), tail.size(), tail) == 0;
 	}
 
-	void LoadFile(const std::filesystem::path& file, Database& db, Stats& stats)
-	{
-		std::ifstream input{ file, std::ios::binary };
-		if (!input) {
-			logger::error("Cannot read VSU rule file {}", file.filename().string());
-			return;
-		}
+    std::optional<std::string> ReadFile(const std::filesystem::path& file)
+    {
+        std::ifstream input{ file, std::ios::binary };
+        if (!input) {
+            logger::error("Cannot read VSU rule file {}", file.filename().string());
+            return std::nullopt;
+        }
+        std::string data{ std::istreambuf_iterator<char>{ input }, std::istreambuf_iterator<char>{} };
+        if (data.starts_with("\xEF\xBB\xBF")) {
+            data.erase(0, 3);
+        }
+        NormalizeNewlines(data);
+        return data;
+    }
 
-		std::string data{ std::istreambuf_iterator<char>{ input }, std::istreambuf_iterator<char>{} };
-		if (data.starts_with("\xEF\xBB\xBF")) {
-			data.erase(0, 3);
-		}
-		NormalizeNewlines(data);
+    std::optional<Rule> ProcessLine(std::string_view line, RE::TESDataHandler& handler)
+    {
+
+        std::array<std::string_view, 6> fields{};
+        if (!SplitFields(line, fields)) {
+            logger::warn("expected 6 '|' separated fields");
+			return std::nullopt;
+        }
+        
+        const std::string_view modID = fields[0];
+        if (modID.empty()) {
+            logger::warn("empty mod ID");
+			return std::nullopt;
+        }
+        
+        const bool male = fields[4] == "1";
+        const bool female = fields[5] == "1";
+        if (!male && !female) {
+            logger::warn("rule enables neither male nor female, skipped");
+			return std::nullopt;
+        }
+        
+        Rule rule;
+        rule.modID = modID;
+        rule.forms = { ResolveItem(fields[1], handler),
+                       ResolveItem(fields[2], handler),
+                       ResolveItem(fields[3], handler) };
+        rule.male = male;
+        rule.female = female;
+        if (!rule.forms[0] && !rule.forms[1] && !rule.forms[2]) {
+			return std::nullopt;
+        }
+        return rule;
+        
+    }
+
+    bool StoreRule(const Rule& rule, Database& db)
+    {
+        bool retval = true;
+        auto mod = db.find(rule.modID);
+        if (mod == db.end()) {
+            mod = db.try_emplace(rule.modID).first;
+        }
+        
+        const auto ruleIndex = mod->second.rules.size();
+        mod->second.rules.push_back(rule);
+        
+        auto insert = [&](FormMap& map, std::uint32_t form, const Entry& entry) {
+            const auto [it, inserted] = map.try_emplace(form, entry);
+            if (!inserted) {
+                logger::warn("duplicate form in mod '{}' (state {} -> {}), keeping the last rule",
+                             rule.modID, it->second.state, entry.state);
+                retval = false;
+            }
+            it->second = entry;
+        };
+        
+        for (std::size_t i = 0; i < rule.forms.size(); ++i) {
+            if (!rule.forms[i]) continue;
+            const Entry entry{ ruleIndex, static_cast<int>(i) + 1 };
+            if (rule.male)   insert(mod->second.male, rule.forms[i], entry);
+            if (rule.female) insert(mod->second.female, rule.forms[i], entry);
+        }
+        return retval;
+    } 
+
+	void LoadFile(const std::filesystem::path& file, Database& db)
+	{
+        auto data = ReadFile(file);
+        if (!data) return;
 
 		auto* handler = RE::TESDataHandler::GetSingleton();
 		if (!handler) {
@@ -179,12 +245,8 @@ namespace
 
 		const auto fileName = file.filename().string();
 		int lineNo = 0;
-		auto parseItem = [&](std::string_view field) -> std::uint32_t {
-            return ResolveItem(field, *handler);
-        };
 
-
-        std::istringstream stream{ data };
+        std::istringstream stream{ *data };
 		std::string lineBuffer;
 		while (std::getline(stream, lineBuffer)) {
 			++lineNo;
@@ -193,64 +255,15 @@ namespace
 				continue;
 			}
 
-			std::array<std::string_view, 6> fields{};
-			if (!SplitFields(line, fields)) {
-				logger::warn("{}:{}: expected 6 '|' separated fields", fileName, lineNo);
-				continue;
-			}
-
-			const std::string_view modID = fields[0];
-			if (modID.empty()) {
-				logger::warn("{}:{}: empty mod ID", fileName, lineNo);
-				continue;
-			}
-
-			const bool male = fields[4] == "1";
-			const bool female = fields[5] == "1";
-			if (!male && !female) {
-				logger::warn("{}:{}: rule enables neither male nor female, skipped", fileName, lineNo);
-				continue;
-			}
-
-			Rule rule;
-			rule.forms = { parseItem(fields[1]), parseItem(fields[2]), parseItem(fields[3]) };
-			rule.male = male;
-			rule.female = female;
-			if (!rule.forms[0] && !rule.forms[1] && !rule.forms[2]) {
-				continue;
-			}
-
-			auto mod = db.find(modID);
-			if (mod == db.end()) {
-				mod = db.try_emplace(std::string{ modID }).first;
-			}
-
-			const auto ruleIndex = mod->second.rules.size();
-			mod->second.rules.push_back(rule);
-			++stats.rules;
-
-			auto insert = [&](FormMap& map, std::uint32_t form, const Entry& entry) {
-				const auto [it, inserted] = map.try_emplace(form, entry);
-				if (!inserted) {
-					logger::warn("{}:{}: duplicate form in mod '{}' (state {} -> {}), keeping the last rule",
-						fileName, lineNo, modID, it->second.state, entry.state);
-					++stats.conflicts;
-				}
-				it->second = entry;
-			};
-
-			for (std::size_t i = 0; i < rule.forms.size(); ++i) {
-				if (!rule.forms[i]) {
-					continue;
-				}
-				const Entry entry{ ruleIndex, static_cast<int>(i) + 1 };
-				if (male) {
-					insert(mod->second.male, rule.forms[i], entry);
-				}
-				if (female) {
-					insert(mod->second.female, rule.forms[i], entry);
-				}
-			}
+            auto ruleOpt = ProcessLine(line, *handler);
+            if (!ruleOpt) {
+                logger::warn("{}:{}: Unable to form proper Rule", fileName, lineNo);
+                continue;
+            }
+            const Rule& rule = *ruleOpt;
+            if (! StoreRule(rule, db)) {
+                logger::warn("{}:{}: Rule has duplicate fields or conflicts with other rules", fileName, lineNo);
+            }
 		}
 	}
 }
@@ -262,13 +275,10 @@ namespace Rules
 		logger::info("Rebuilding VSU rule database..."sv);
 		g_modData.clear();
 
-		Stats stats;
 		for (const auto& file : Utils::FindRuleFiles()) {
-			LoadFile(file, g_modData, stats);
+			LoadFile(file, g_modData);
 		}
 
-		logger::info("VSU rules: {} rule(s), {} conflict(s), {} unresolved form(s)"sv,
-			stats.rules, stats.conflicts, stats.unresolved);
 	}
 
     FormMap GetItemFormMap(std::string_view modID, std::uint32_t item, bool female)
