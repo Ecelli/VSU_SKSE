@@ -1,25 +1,21 @@
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
-#include <vector>
 #include <string_view>
-
-namespace RE
-{
-	class TESForm;
-}
+#include <vector>
 
 namespace Rules
 {
 	// Rebuilds the rule database.
 	void Load();
 
-	// Returns the item's state (1..3), or 0 when the item is unknown.
+	// Returns the item's state (1..3), or 0 when the item is unknown for this sex.
 	// State is per (modID, item, sex), since a rule may enable only one sex.
-	int GetState(std::string_view modID, RE::TESForm* item, bool female);
+	int GetItemState(std::string_view modID, std::uint32_t item, bool female);
 
-	// Returns the item linked to newState, or nullptr when there is none.
-	RE::TESForm* GetTarget(std::string_view modID, RE::TESForm* item, int newState, bool female);
+	// Returns the form linked to newState for this item, or 0 when there is none.
+	std::uint32_t GetTargetItem(std::string_view modID, std::uint32_t item, int newState, bool female);
 }
 
 namespace Utils

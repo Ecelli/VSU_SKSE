@@ -6,8 +6,6 @@ namespace VSU
 {
 	void Load()
 	{
-        Rules::Load();
-
-        // else if (STR::IS_ONLY_HEX(a_str, true)) {
+		Rules::Load();
 	}
 }

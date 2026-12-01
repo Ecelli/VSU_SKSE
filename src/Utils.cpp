@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
@@ -57,40 +56,6 @@ namespace
         return text.substr(first, last - first + 1);
     } 
 
-	// Converts HEX to INT (sugin uint32_t) from an "0x" prefixed hexadecimal form ID.
-	[[nodiscard]] std::optional<std::uint32_t> FormID_toInt(std::string_view text)
-	{
-		if (text.size() < 3 || text[0] != '0' || (text[1] != 'x' && text[1] != 'X')) {
-			return std::nullopt;
-		}
-
-		text.remove_prefix(2);
-		std::uint32_t value{};
-		const auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), value, 16);
-		if (ec != std::errc{} || end != text.data() + text.size()) {
-			return std::nullopt;
-		}
-		return value;
-	}
-
-    // Splits a rule line into exactly six trimmed fields. Return True if successful
-	[[nodiscard]] bool SplitFields(std::string_view line, std::array<std::string_view, 6>& fields)
-	{
-		std::size_t count = 0;
-		while (true) {
-			const auto sep = line.find('|');
-			if (count == fields.size()) {
-				return false;
-			}
-			fields[count++] = Trim(line.substr(0, sep));
-			if (sep == std::string_view::npos) {
-				break;
-			}
-			line.remove_prefix(sep + 1);
-		}
-		return count == fields.size();
-	}
-
 	// Case-insensitive equality, since Papyrus string comparisons ignored case.
 	[[nodiscard]] bool IEquals(std::string_view a, std::string_view b)
 	{
@@ -98,6 +63,8 @@ namespace
 		return !less(a, b) && !less(b, a);
 	}
 
+	// Mirrors KID: "0xHEX~Plugin.esp" is a local ID + plugin lookup, a bare "0xHEX" is
+	// treated as a full runtime form ID, and anything else is looked up as an editor ID.
     [[nodiscard]] std::optional<RE::FormID> ResolveItem(std::string_view text, RE::TESDataHandler& handler)
     {
         const auto trimmed = std::string(Trim(text));
@@ -108,10 +75,10 @@ namespace
         if (const auto parts = REX::STR::SPLIT(trimmed, "~"); parts.size() == 2) {
             const auto localID = REX::STR::TO_NUM<std::uint32_t>(parts[0], true);
             if (auto* form = handler.LookupForm(localID, Trim(parts[1]))) {
-                logger::info("ResolveItem: found form {:#x} via localID+editorID, mod {}", form->formID, Trim(parts[1]));
+                logger::info("ResolveItem: found form {:#x} via localID+plugin '{}'", form->formID, Trim(parts[1]));
                 return form->formID;
             }
-            logger::info("ResolveItem: LookupForm FAILED for localID={:#x} editorID='{}'", localID, Trim(parts[1]));
+            logger::info("ResolveItem: LookupForm FAILED for localID={:#x} plugin='{}'", localID, Trim(parts[1]));
             return std::nullopt;
         }
         
@@ -291,21 +258,23 @@ namespace Rules
 
 	}
 
-    FormMap GetModIDFormMap(std::string_view modID, bool female)
-    {
+	const FormMap* GetModIDFormMap(std::string_view modID, bool female)
+	{
 		const auto modData = g_modData.find(modID);
 		if (modData == g_modData.end()) {
-			return FormMap();
+			return nullptr;
 		}
-		return female ? modData->second.female : modData->second.male;
-    }
+		return female ? &modData->second.female : &modData->second.male;
+	}
 
 	int GetItemState(std::string_view modID, std::uint32_t item, bool female)
 	{
-
-		const auto& map = GetModIDFormMap(modID, female);
-		const auto entry = map.find(item);
-		return entry == map.end() ? 0 : entry->second.state;
+		const auto* map = GetModIDFormMap(modID, female);
+		if (!map) {
+			return 0;
+		}
+		const auto entry = map->find(item);
+		return entry == map->end() ? 0 : entry->second.state;
 	}
 
 	std::uint32_t GetTargetItem(std::string_view modID, std::uint32_t item, int newState, bool female)
@@ -314,9 +283,15 @@ namespace Rules
 			return 0;
 		}
 		const auto modData = g_modData.find(modID);
-		const auto& map = GetModIDFormMap(modID, female);
-        const auto entry = map.find(item);
-		if (entry == map.end()) {
+		if (modData == g_modData.end()) {
+			return 0;
+		}
+		const auto* map = GetModIDFormMap(modID, female);
+		if (!map) {
+			return 0;
+		}
+		const auto entry = map->find(item);
+		if (entry == map->end()) {
 			return 0;
 		}
 
