@@ -98,28 +98,36 @@ namespace
 		return !less(a, b) && !less(b, a);
 	}
 
-	// Normalizes all item types to a unique identifier or NONE
     [[nodiscard]] std::optional<RE::FormID> ResolveItem(std::string_view text, RE::TESDataHandler& handler)
     {
         const auto trimmed = std::string(Trim(text));
-        if (trimmed.empty() || IEquals(trimmed, "NONE"))
+        if (trimmed.empty() || IEquals(trimmed, "NONE")) {
             return std::nullopt;
+        }
         
         if (const auto parts = REX::STR::SPLIT(trimmed, "~"); parts.size() == 2) {
             const auto localID = REX::STR::TO_NUM<std::uint32_t>(parts[0], true);
-            if (auto* form = handler.LookupForm(localID, Trim(parts[1])))
+            if (auto* form = handler.LookupForm(localID, Trim(parts[1]))) {
+                logger::info("ResolveItem: found form {:#x} via localID+editorID, mod {}", form->formID, Trim(parts[1]));
                 return form->formID;
+            }
+            logger::info("ResolveItem: LookupForm FAILED for localID={:#x} editorID='{}'", localID, Trim(parts[1]));
             return std::nullopt;
         }
         
         if (REX::STR::IS_ONLY_HEX(trimmed, true)) {
-            return REX::STR::TO_NUM<std::uint32_t>(trimmed, true);
-        }   
+            const auto id = REX::STR::TO_NUM<std::uint32_t>(trimmed, true);
+            logger::info("ResolveItem: hex path, parsed FormID={:#x}", id);
+            return id;
+        }
         
         // Is editor ID
-        if (auto* form = RE::TESForm::LookupByEditorID(std::string(trimmed)))
+        if (auto* form = RE::TESForm::LookupByEditorID(std::string(trimmed))) {
+            logger::info("ResolveItem: found form {:#x} via editorID '{}'", form->formID, trimmed);
             return form->formID;
+        }
         
+        logger::info("ResolveItem: FAILED to resolve '{}'", trimmed);
         return std::nullopt;
     }    
        
