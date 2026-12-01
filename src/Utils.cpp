@@ -102,14 +102,18 @@ namespace
     [[nodiscard]] std::uint32_t ResolveItem(std::string_view text, RE::TESDataHandler& handler)
     {
         text = Trim(text);
-        if (text.empty() || IEquals(text, "NONE"))
+        if (text.empty() || IEquals(text, "NONE")){
+            logger::warn("{} No form", text);
             return 0;
+        }
+            logger::warn("{} candidate form", text);
         
         if (const auto sep = text.find('~'); sep != std::string_view::npos) {
             if (auto id = FormID_toInt(text.substr(0, sep))) {
                 if (auto* form = handler.LookupForm(*id & 0xFFFFFF, std::string(Trim(text.substr(sep + 1)))))
                     return form->formID;
             }
+            logger::warn("{}~{} Unable to resolve form", text.substr(0, sep), std::string(Trim(text.substr(sep + 1))));
             return 0;
         }
         
@@ -196,6 +200,7 @@ namespace
         rule.male = male;
         rule.female = female;
         if (!rule.forms[0] && !rule.forms[1] && !rule.forms[2]) {
+            logger::warn("{}|{}|{}: NO forms found", rule.forms[0], rule.forms[1], rule.forms[2]);
 			return std::nullopt;
         }
         return rule;
@@ -275,9 +280,12 @@ namespace Rules
 		logger::info("Rebuilding VSU rule database..."sv);
 		g_modData.clear();
 
-		for (const auto& file : Utils::FindRuleFiles()) {
+		const auto files = Utils::FindRuleFiles();
+		for (const auto& file : files) {
+			logger::info("  Rule file: {}", file.filename().string());
 			LoadFile(file, g_modData);
 		}
+		logger::info("Found {} VSU rule file(s)."sv, files.size());
 
 	}
 
