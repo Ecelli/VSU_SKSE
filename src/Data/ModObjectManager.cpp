@@ -40,7 +40,7 @@ namespace Data
 				RE::BSScript::Array::size_type index = 0;
 				for (const auto& element : *varArray) {
 					if (const auto foundForm = element.Unpack<RE::TESForm*>()) {
-						auto keyName = fmt::format<std::string>("{}|{}", std::to_string(index), name.c_str());
+						auto keyName = std::format<std::string>("{}|{}", std::to_string(index), name.c_str());
 						objects.emplace(keyName, foundForm);
 					}
 					else {
@@ -74,7 +74,7 @@ namespace Data
 		if (const auto it = objects.find(a_key); it != objects.end()) {
 			return it->second;
 		}
-		SKSE::stl::report_and_fail(fmt::format("Mod Object {} was requested, but was not found."sv, a_key));
+		SKSE::stl::report_and_fail(std::format("Mod Object {} was requested, but was not found."sv, a_key));
 		return nullptr;
 	}
 

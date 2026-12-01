@@ -22,7 +22,7 @@ namespace
 		for (const auto& section : sections) {
 			ini.GetAllKeys(section.pItem, sectionKeys);
 			for (const auto& key : sectionKeys) {
-				setting = fmt::format<std::string>("{}|{}"sv, section.pItem, key.pItem);
+				setting = std::format<std::string>("{}|{}"sv, section.pItem, key.pItem);
 				map[setting] = ini.GetValue(section.pItem, key.pItem);
 			}
 		}
@@ -43,7 +43,7 @@ namespace Settings::INI
 	}
 
 	void Holder::ReadSettings() {
-		std::string iniPath = fmt::format(R"(.\Data\SKSE\Plugins\{}.ini)"sv, Plugin::NAME);
+		std::string iniPath = std::format(R"(.\Data\SKSE\Plugins\{}.ini)"sv, Plugin::NAME);
 		logger::info("Reading and validating INI settings from {}.ini"sv, Plugin::NAME);
 
 		if (!std::filesystem::exists(iniPath)) {
@@ -64,7 +64,7 @@ namespace Settings::INI
 	}
 
 	void Holder::OverrideSettings() {
-		std::string iniPath = fmt::format(R"(.\Data\SKSE\Plugins\{}_custom.ini)"sv, Plugin::NAME);
+		std::string iniPath = std::format(R"(.\Data\SKSE\Plugins\{}_custom.ini)"sv, Plugin::NAME);
 		if (!std::filesystem::exists(iniPath)) {
 			logger::warn("  >Custom INI file not found, aborting."sv);
 		}
