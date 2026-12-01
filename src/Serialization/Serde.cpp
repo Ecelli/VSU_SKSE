@@ -6,10 +6,10 @@ namespace Serialization {
 		auto* serdeManager = ObjectManager::GetSingleton();
 		if (!serdeManager) {
 			logger::critical("  >Failed to get internal serialization manager."sv);
-			SKSE::stl::report_and_fail(fmt::format("{}:  Failed to save. Check the log for more information.", Plugin::NAME));
+			SKSE::stl::report_and_fail(std::format("{}:  Failed to save. Check the log for more information.", Plugin::NAME));
 		}
 		if (!serdeManager->Save(a_intfc)) {
-			SKSE::stl::report_and_fail(fmt::format("{}:  Failed to save. Check the log for more information.", Plugin::NAME));
+			SKSE::stl::report_and_fail(std::format("{}:  Failed to save. Check the log for more information.", Plugin::NAME));
 		}
 		logger::info("  >Save successful."sv);
 	}
@@ -19,10 +19,10 @@ namespace Serialization {
 		auto* serdeManager = ObjectManager::GetSingleton();
 		if (!serdeManager) {
 			logger::critical("  >Failed to get internal serialization manager."sv);
-			SKSE::stl::report_and_fail(fmt::format("{}:  Failed to load. Check the log for more information.", Plugin::NAME));
+			SKSE::stl::report_and_fail(std::format("{}:  Failed to load. Check the log for more information.", Plugin::NAME));
 		}
 		if (!serdeManager->Load(a_intfc)) {
-			SKSE::stl::report_and_fail(fmt::format("{}:  Failed to load. Check the log for more information.", Plugin::NAME));
+			SKSE::stl::report_and_fail(std::format("{}:  Failed to load. Check the log for more information.", Plugin::NAME));
 		}
 		logger::info("  >Load successful."sv);
 	}
@@ -32,10 +32,10 @@ namespace Serialization {
 		auto* serdeManager = ObjectManager::GetSingleton();
 		if (!serdeManager) {
 			logger::critical("  >Failed to get internal serialization manager."sv);
-			SKSE::stl::report_and_fail(fmt::format("{}:  Failed to revert. Check the log for more information.", Plugin::NAME));
+			SKSE::stl::report_and_fail(std::format("{}:  Failed to revert. Check the log for more information.", Plugin::NAME));
 		}
 		if (!serdeManager->Revert(a_intfc)) {
-			SKSE::stl::report_and_fail(fmt::format("{}:  Failed to revert. Check the log for more information.", Plugin::NAME));
+			SKSE::stl::report_and_fail(std::format("{}:  Failed to revert. Check the log for more information.", Plugin::NAME));
 		}
 		logger::info("  >Revert successful."sv);
 	}
@@ -106,7 +106,7 @@ namespace Serialization {
 		auto recordType = a_newObject->GetSerializationID();
 		if (recordObjectMap.contains(recordType)) {
 			SKSE::stl::report_and_fail(
-				fmt::format("Duplicate serialization registration for record type {}", decode_type_code(recordType)));
+				std::format("Duplicate serialization registration for record type {}", decode_type_code(recordType)));
 		}
 		recordObjectMap.emplace(recordType, a_newObject);
 	}
