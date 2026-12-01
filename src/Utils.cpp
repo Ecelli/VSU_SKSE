@@ -22,7 +22,7 @@ namespace
 	struct Rule
 	{
         std::string modID;
-		std::array<std::uint32_t, 3> forms{};
+        std::array<std::optional<RE::FormID>, 3> forms{};
 		bool male{};
 		bool female{};
 	};
@@ -99,36 +99,30 @@ namespace
 	}
 
 	// Normalizes all item types to a unique identifier or NONE
-    [[nodiscard]] std::uint32_t ResolveItem(std::string_view text, RE::TESDataHandler& handler)
+    [[nodiscard]] std::optional<RE::FormID> ResolveItem(std::string_view text, RE::TESDataHandler& handler)
     {
-        text = Trim(text);
-        if (text.empty() || IEquals(text, "NONE")){
-            logger::warn("{} No form", text);
-            return 0;
-        }
-            logger::warn("{} candidate form", text);
+        const auto trimmed = std::string(Trim(text));
+        if (trimmed.empty() || IEquals(trimmed, "NONE"))
+            return std::nullopt;
         
-        if (const auto sep = text.find('~'); sep != std::string_view::npos) {
-            if (auto id = FormID_toInt(text.substr(0, sep))) {
-                if (auto* form = handler.LookupForm(*id & 0xFFFFFF, std::string(Trim(text.substr(sep + 1)))))
-                    return form->formID;
-            }
-            logger::warn("{}~{} Unable to resolve form", text.substr(0, sep), std::string(Trim(text.substr(sep + 1))));
-            return 0;
-        }
-        
-        if (auto id = FormID_toInt(text)) {
-            if (auto* form = RE::TESForm::LookupByID(*id & 0xFFFFFF))
+        if (const auto parts = REX::STR::SPLIT(trimmed, "~"); parts.size() == 2) {
+            const auto localID = REX::STR::TO_NUM<std::uint32_t>(parts[0], true);
+            if (auto* form = handler.LookupForm(localID, Trim(parts[1])))
                 return form->formID;
-            return 0;
+            return std::nullopt;
         }
         
-        if (auto* form = RE::TESForm::LookupByEditorID(std::string(text)))
+        if (REX::STR::IS_ONLY_HEX(trimmed, true)) {
+            return REX::STR::TO_NUM<std::uint32_t>(trimmed, true);
+        }   
+        
+        // Is editor ID
+        if (auto* form = RE::TESForm::LookupByEditorID(std::string(trimmed)))
             return form->formID;
         
-        return 0;
-    } 
-
+        return std::nullopt;
+    }    
+       
 
 	// Rewrites CRLF and lone CR to LF so line numbers stay physical.
 	void NormalizeNewlines(std::string& text)
@@ -173,20 +167,20 @@ namespace
     std::optional<Rule> ProcessLine(std::string_view line, RE::TESDataHandler& handler)
     {
 
-        std::array<std::string_view, 6> fields{};
-        if (!SplitFields(line, fields)) {
+		const auto fields = REX::STR::SPLIT(std::string(line), "|");
+        if (fields.size() != 6 ) {
             logger::warn("expected 6 '|' separated fields");
 			return std::nullopt;
         }
         
-        const std::string_view modID = fields[0];
+        const std::string_view modID = Trim(fields[0]);
         if (modID.empty()) {
             logger::warn("empty mod ID");
 			return std::nullopt;
         }
         
-        const bool male = fields[4] == "1";
-        const bool female = fields[5] == "1";
+        const bool male = Trim(fields[4]) == "1";
+        const bool female = Trim(fields[5]) == "1";
         if (!male && !female) {
             logger::warn("rule enables neither male nor female, skipped");
 			return std::nullopt;
@@ -200,7 +194,7 @@ namespace
         rule.male = male;
         rule.female = female;
         if (!rule.forms[0] && !rule.forms[1] && !rule.forms[2]) {
-            logger::warn("{}|{}|{}: NO forms found", rule.forms[0], rule.forms[1], rule.forms[2]);
+            logger::warn("{}|{}|{}: NO forms found", fields[1], fields[2], fields[3]);
 			return std::nullopt;
         }
         return rule;
@@ -231,8 +225,8 @@ namespace
         for (std::size_t i = 0; i < rule.forms.size(); ++i) {
             if (!rule.forms[i]) continue;
             const Entry entry{ ruleIndex, static_cast<int>(i) + 1 };
-            if (rule.male)   insert(mod->second.male, rule.forms[i], entry);
-            if (rule.female) insert(mod->second.female, rule.forms[i], entry);
+            if (rule.male)   insert(mod->second.male, *rule.forms[i], entry);
+            if (rule.female) insert(mod->second.female, *rule.forms[i], entry);
         }
         return retval;
     } 
@@ -289,11 +283,8 @@ namespace Rules
 
 	}
 
-    FormMap GetItemFormMap(std::string_view modID, std::uint32_t item, bool female)
+    FormMap GetModIDFormMap(std::string_view modID, bool female)
     {
-		if (!item) {
-			return FormMap();
-		}
 		const auto modData = g_modData.find(modID);
 		if (modData == g_modData.end()) {
 			return FormMap();
@@ -304,7 +295,7 @@ namespace Rules
 	int GetItemState(std::string_view modID, std::uint32_t item, bool female)
 	{
 
-		const auto& map = GetItemFormMap(modID, item, female);
+		const auto& map = GetModIDFormMap(modID, female);
 		const auto entry = map.find(item);
 		return entry == map.end() ? 0 : entry->second.state;
 	}
@@ -315,10 +306,7 @@ namespace Rules
 			return 0;
 		}
 		const auto modData = g_modData.find(modID);
-		if (modData == g_modData.end()) {
-			return 0;
-		}
-		const auto& map = GetItemFormMap(modID, item, female);
+		const auto& map = GetModIDFormMap(modID, female);
         const auto entry = map.find(item);
 		if (entry == map.end()) {
 			return 0;
@@ -326,7 +314,7 @@ namespace Rules
 
 		// Targets come from the same rule that owns the item, so independent item groups per
 		// modID never cross over.
-		return modData->second.rules[entry->second.rule].forms[newState - 1];
+		return modData->second.rules[entry->second.rule].forms[newState - 1].value_or(0);
 	}
 }
 
