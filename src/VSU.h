@@ -20,4 +20,23 @@ namespace VSU
 
 	// Returns whether the worn item in a_slotMask has a target for a_newState.
 	bool GetActorSlotHasClothingState(std::string_view a_modID, std::uint32_t a_slotMask, RE::Actor* a_actor, std::int32_t a_newState);
+
+	// Applies a clothing-state change to every worn item.
+	void ActorChangeClothingState(std::string_view a_modID, RE::Actor* a_actor, std::int32_t a_newState,
+		bool a_unequipUnknownItems, bool a_unequipUnreplacedItems, bool a_removeOldItems);
+
+	// Applies a clothing-state change to every worn item, using a_forceWornItem as
+	// EquipItem's prevent-removal flag.
+	void ActorForceChangeClothingState(std::string_view a_modID, RE::Actor* a_actor, std::int32_t a_newState,
+		bool a_unequipUnknownItems, bool a_unequipUnreplacedItems, bool a_removeOldItems, bool a_forceWornItem);
+
+	// Applies a clothing-state change to the worn item in a_slotMask.
+	void ActorChangeSlotClothingState(std::string_view a_modID, std::uint32_t a_slotMask, RE::Actor* a_actor,
+		std::int32_t a_newState, bool a_unequipUnknownItems, bool a_unequipUnreplacedItems, bool a_removeOldItems);
+
+	// Applies a clothing-state change to the worn item in a_slotMask, using a_forceWornItem
+	// as EquipItem's prevent-removal flag.
+	void ActorForceChangeSlotClothingState(std::string_view a_modID, std::uint32_t a_slotMask, RE::Actor* a_actor,
+		std::int32_t a_newState, bool a_unequipUnknownItems, bool a_unequipUnreplacedItems, bool a_removeOldItems,
+		bool a_forceWornItem);
 }

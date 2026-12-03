@@ -11,56 +11,56 @@ namespace Papyrus {
 
 	static void ActorChangeClothingState(
 		STATIC_ARGS,
-		[[maybe_unused]] RE::BSFixedString a_modID,
-		[[maybe_unused]] RE::Actor* a_actor,
-		[[maybe_unused]] std::int32_t a_newState,
-		[[maybe_unused]] bool a_unequipUnknownItems,
-		[[maybe_unused]] bool a_unequipUnreplacedItems,
-		[[maybe_unused]] bool a_removeOldItems)
+		RE::BSFixedString a_modID,
+		RE::Actor* a_actor,
+		std::int32_t a_newState,
+		bool a_unequipUnknownItems,
+		bool a_unequipUnreplacedItems,
+		bool a_removeOldItems)
 	{
-		logger::info("ActorChangeClothingState - stub"sv);
+		VSU::ActorChangeClothingState(a_modID, a_actor, a_newState, a_unequipUnknownItems, a_unequipUnreplacedItems, a_removeOldItems);
 	}
 
 	static void ActorForceChangeClothingState(
 		STATIC_ARGS,
-		[[maybe_unused]] RE::BSFixedString a_modID,
-		[[maybe_unused]] RE::Actor* a_actor,
-		[[maybe_unused]] std::int32_t a_newState,
-		[[maybe_unused]] bool a_unequipUnknownItems,
-		[[maybe_unused]] bool a_unequipUnreplacedItems,
-		[[maybe_unused]] bool a_removeOldItems,
-		[[maybe_unused]] bool a_forceWornItem,
+		RE::BSFixedString a_modID,
+		RE::Actor* a_actor,
+		std::int32_t a_newState,
+		bool a_unequipUnknownItems,
+		bool a_unequipUnreplacedItems,
+		bool a_removeOldItems,
+		bool a_forceWornItem,
 		[[maybe_unused]] bool a_equipDelay)
 	{
-		logger::info("ActorForceChangeClothingState - stub"sv);
+		VSU::ActorForceChangeClothingState(a_modID, a_actor, a_newState, a_unequipUnknownItems, a_unequipUnreplacedItems, a_removeOldItems, a_forceWornItem);
 	}
 
 	static void ActorChangeSlotClothingState(
 		STATIC_ARGS,
-		[[maybe_unused]] RE::BSFixedString a_modID,
-		[[maybe_unused]] std::int32_t a_slotValue,
-		[[maybe_unused]] RE::Actor* a_actor,
-		[[maybe_unused]] std::int32_t a_newState,
-		[[maybe_unused]] bool a_unequipUnknownItems,
-		[[maybe_unused]] bool a_unequipUnreplacedItems,
-		[[maybe_unused]] bool a_removeOldItems)
+		RE::BSFixedString a_modID,
+		std::int32_t a_slotValue,
+		RE::Actor* a_actor,
+		std::int32_t a_newState,
+		bool a_unequipUnknownItems,
+		bool a_unequipUnreplacedItems,
+		bool a_removeOldItems)
 	{
-		logger::info("ActorChangeSlotClothingState - stub"sv);
+		VSU::ActorChangeSlotClothingState(a_modID, static_cast<std::uint32_t>(a_slotValue), a_actor, a_newState, a_unequipUnknownItems, a_unequipUnreplacedItems, a_removeOldItems);
 	}
 
 	static void ActorForceChangeSlotClothingState(
 		STATIC_ARGS,
-		[[maybe_unused]] RE::BSFixedString a_modID,
-		[[maybe_unused]] std::int32_t a_slotValue,
-		[[maybe_unused]] RE::Actor* a_actor,
-		[[maybe_unused]] std::int32_t a_newState,
-		[[maybe_unused]] bool a_unequipUnknownItems,
-		[[maybe_unused]] bool a_unequipUnreplacedItems,
-		[[maybe_unused]] bool a_removeOldItems,
-		[[maybe_unused]] bool a_forceWornItem,
+		RE::BSFixedString a_modID,
+		std::int32_t a_slotValue,
+		RE::Actor* a_actor,
+		std::int32_t a_newState,
+		bool a_unequipUnknownItems,
+		bool a_unequipUnreplacedItems,
+		bool a_removeOldItems,
+		bool a_forceWornItem,
 		[[maybe_unused]] bool a_equipDelay)
 	{
-		logger::info("ActorForceChangeSlotClothingState - stub"sv);
+		VSU::ActorForceChangeSlotClothingState(a_modID, static_cast<std::uint32_t>(a_slotValue), a_actor, a_newState, a_unequipUnknownItems, a_unequipUnreplacedItems, a_removeOldItems, a_forceWornItem);
 	}
 
 	static std::int32_t GetActorClothingState(
