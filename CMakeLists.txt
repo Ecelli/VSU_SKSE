@@ -101,8 +101,6 @@ endif ()
 
 set(DATA_DIR "${PROJECT_SOURCE_DIR}/Data")
 
-include(components.cmake)
-
 # ---- Post build ----
 if(DEFINED ENV{SKYRIM_MODS_FOLDER} AND IS_DIRECTORY "$ENV{SKYRIM_MODS_FOLDER}")
 	if (FULL_RELEASE)
@@ -207,7 +205,6 @@ install(
 	FILES
 		"$<TARGET_FILE:${PROJECT_NAME}>"
 		"$<TARGET_PDB_FILE:${PROJECT_NAME}>"
-		"${DATA_DIR}/SKSE/Plugins/${PROJECT_NAME}.ini"
 	DESTINATION "SKSE/Plugins"
 	COMPONENT components
 )

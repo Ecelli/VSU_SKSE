@@ -78,7 +78,7 @@ namespace
                 logger::info("ResolveItem: found form {:#x} via localID+plugin '{}'", form->formID, Trim(parts[1]));
                 return form->formID;
             }
-            logger::info("ResolveItem: LookupForm FAILED for localID={:#x} plugin='{}'", localID, Trim(parts[1]));
+            logger::warn("ResolveItem: LookupForm FAILED for localID={:#x} plugin='{}'", localID, Trim(parts[1]));
             return std::nullopt;
         }
         
@@ -94,7 +94,7 @@ namespace
             return form->formID;
         }
         
-        logger::info("ResolveItem: FAILED to resolve '{}'", trimmed);
+        logger::warn("ResolveItem: FAILED to resolve '{}'", trimmed);
         return std::nullopt;
     }    
        
@@ -247,15 +247,19 @@ namespace Rules
 	void Load()
 	{
 		logger::info("Rebuilding VSU rule database..."sv);
-		g_modData.clear();
+
+		// Built into a local database and swapped in at the end, so a failed rebuild never
+		// leaves the live database partially cleared.
+		Database rebuilt;
 
 		const auto files = Utils::FindRuleFiles();
 		for (const auto& file : files) {
 			logger::info("  Rule file: {}", file.filename().string());
-			LoadFile(file, g_modData);
+			LoadFile(file, rebuilt);
 		}
 		logger::info("Found {} VSU rule file(s)."sv, files.size());
 
+		g_modData.swap(rebuilt);
 	}
 
 	const FormMap* GetModIDFormMap(std::string_view modID, bool female)

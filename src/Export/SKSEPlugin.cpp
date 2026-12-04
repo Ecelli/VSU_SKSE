@@ -1,23 +1,11 @@
-#include "Data/ModObjectManager.h"
 #include "Hooks/Hooks.h"
 #include "Papyrus/Papyrus.h"
-#include "Settings/INI/INISettings.h"
-#include "Settings/JSON/JSONSettings.h"
 #include "VSU.h"
 
 static void MessageEventCallback(SKSE::MessagingInterface::Message* a_msg)
 {
-	static auto* jsonHolder = Settings::JSON::Holder::GetSingleton();
-	if (!jsonHolder) {
-		SKSE::stl::report_and_fail("Failed to get internal JSON logger."sv);
-	}
-
 	switch (a_msg->type) {
 	case SKSE::MessagingInterface::kDataLoaded:
-		if (!Data::PreloadModObjects()) {
-			SKSE::stl::report_and_fail(
-				std::format("Failed to preload mod objects. Check the log at Documents/My Games/Skyrim Special Edition/{}.log for more information."sv, Plugin::NAME));
-		}
 		SECTION_SEPARATOR;
 		VSU::Load();
 		SECTION_SEPARATOR;
@@ -47,20 +35,6 @@ SKSE_PLUGIN_LOAD(const SKSE::LoadInterface* a_skse)
 	SECTION_SEPARATOR;
 
 	logger::info("Performing startup tasks..."sv);
-
-	if (!Settings::INI::Read()) {
-		SKSE::stl::report_and_fail(
-			std::format("Failed to load the INI settings. Check the log at (Documents/My Games/Skyrim Special Edition/{}.log for more information."sv, Plugin::NAME));
-	}
-	SECTION_SEPARATOR;
-
-	if (!Settings::JSON::Preload()) {
-#ifdef NDEBUG
-		SKSE::stl::report_and_fail(
-			std::format("Failed to parse configs. Check the log (Documents/My Games/Skyrim Special Edition/{}.log for more information."sv, Plugin::NAME));
-#endif
-	}
-	SECTION_SEPARATOR;
 
 	if (!Hooks::Install()) {
 		SKSE::stl::report_and_fail(
