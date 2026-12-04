@@ -3,8 +3,11 @@
 #include "Utils.h"
 
 #include <algorithm>
+#include <chrono>
+#include <memory>
 #include <optional>
 #include <string>
+#include <thread>
 
 namespace
 {
@@ -187,12 +190,69 @@ namespace
 		SetItemHealthPercent(a_extra, a_properties.health);
 	}
 
+	// The original waits Utility.Wait(0.2) after equipping before writing properties. The wait
+	// lives on a background thread (a plain sleep, like the usual heartbeat pattern) because
+	// SKSE drains re-queued tasks in the same pass, so a task-queue timer cannot span frames.
+	constexpr std::chrono::milliseconds kSwapSettleDelay{ 200 };
+
+	// Everything the delayed transfer needs, held by value across threads.
+	struct PendingSwap
+	{
+		RE::FormID         actor{};
+		RE::FormID         target{};
+		RE::FormID         oldItem{};
+		RE::ExtraDataList* oldExtra{};
+		WornProperties     properties;
+	};
+
+	// Applies the captured properties to the worn instance and removes the old instance.
+	// Always runs on the main thread (posted via the SKSE task interface).
+	void RunSwapContinuation(std::shared_ptr<PendingSwap> a_pending)
+	{
+		auto* actor = RE::TESForm::LookupByID<RE::Actor>(a_pending->actor);
+		auto* target = RE::TESForm::LookupByID<RE::TESBoundObject>(a_pending->target);
+		if (!actor || !target) {
+			logger::warn("Swap continuation: actor {:#x} or target {:#x} no longer exists, transfer skipped",
+				a_pending->actor, a_pending->target);
+			return;
+		}
+
+		// Kept at info level: users debugging a failed transfer can tell an equip that never
+		// landed (target-in-inventory=no) from a lookup problem (item-query=NOTFOUND).
+		const auto wornByItem = FindItemWornInstance(actor, target);
+		const auto anyInstance = FindInventoryItem(actor, [target](RE::TESBoundObject* a_object, RE::ExtraDataList*) {
+			return a_object == target;
+		});
+		logger::info("Swap continuation: item-query={} target-in-inventory={}",
+			wornByItem ? "FOUND" : "NOTFOUND", anyInstance ? "yes" : "no");
+
+		if (wornByItem) {
+			ApplyWornProperties(actor, target, wornByItem, a_pending->properties);
+			logger::debug("Swap continuation: applied properties to worn instance of {:#x}", target->GetFormID());
+		} else {
+			logger::warn("Swap continuation: worn instance of {:#x} not found after delay", target->GetFormID());
+		}
+
+		auto* oldItem = RE::TESForm::LookupByID<RE::TESBoundObject>(a_pending->oldItem);
+		if (oldItem && a_pending->oldExtra) {
+			// Equipping can drop an old extra list that only held the worn flag, so the
+			// instance is looked up again before removal.
+			if (auto* oldExtra = FindItemInInventory(actor, oldItem, a_pending->oldExtra)) {
+				actor->RemoveItem(oldItem, 1, RE::ITEM_REMOVE_REASON::kRemove, oldExtra, nullptr);
+				logger::debug("Swap continuation: removed old instance {:#x}", oldItem->GetFormID());
+			} else {
+				logger::warn("Swap continuation: old instance {:#x} no longer in inventory", oldItem->GetFormID());
+			}
+		}
+	}
+
 	// The original EquipItem/UnequipItem calls are silent; applyNow keeps the next steps in
 	// sync with the new equipment state.
 	void EquipItem(RE::Actor* a_actor, RE::TESBoundObject* a_item, bool a_preventRemoval)
 	{
 		auto* equipManager = RE::ActorEquipManager::GetSingleton();
 		if (equipManager) {
+            //                       (a_actor, object, Extra, count, slot , queue, a_forceEquip ,  playSounds, Now);
 			equipManager->EquipObject(a_actor, a_item, nullptr, 1, nullptr, true, a_preventRemoval, false, true);
 		}
 	}
@@ -211,15 +271,15 @@ namespace
 		}
 	}
 
-	// Capture-before / equip / transfer-after, then returns the exact old instance to remove, if
-	// any. The order matters: properties are read while the old item is still worn and written
-	// once the new one is.
-	[[nodiscard]] RE::ExtraDataList* SwapItems(RE::Actor* a_actor, const InventoryItem& a_current, RE::TESBoundObject* a_target,
+	// Capture-before / equip / hand the transfer to a delayed continuation, mirroring
+	// VSUFramework.psc, which waits Utility.Wait(0.2) before writing the properties and
+	// removing the old item.
+	void SwapItems(RE::Actor* a_actor, const InventoryItem& a_current, RE::TESBoundObject* a_target,
 		bool a_preserve, bool a_forceWornItem)
 	{
 		auto* armor = a_current.armor();
 		if (!a_actor || !armor || !a_target) {
-			return nullptr;
+			return;
 		}
 
 		WornProperties properties;
@@ -233,14 +293,25 @@ namespace
 		EquipItem(a_actor, a_target, a_forceWornItem);
 
 		if (!a_preserve) {
-			return nullptr;
+			return;
 		}
-		if (auto* newExtra = FindItemWornInstance(a_actor, a_target)) {
-			ApplyWornProperties(a_actor, a_target, newExtra, properties);
-		}
-		// Equipping can drop an old extra list that only held the worn flag, so the instance is
-		// looked up again before removal.
-		return FindItemInInventory(a_actor, a_current.item, a_current.extra);
+
+		auto pending = std::make_shared<PendingSwap>();
+		pending->actor = a_actor->GetFormID();
+		pending->target = a_target->GetFormID();
+		pending->oldItem = a_current.item->GetFormID();
+		pending->oldExtra = a_current.extra;
+		pending->properties = std::move(properties);
+
+		// The sleep runs off the main thread; the actual transfer is posted back to it.
+		std::thread([pending]() {
+			std::this_thread::sleep_for(kSwapSettleDelay);
+			if (auto* tasks = SKSE::GetTaskInterface()) {
+				tasks->AddTask([pending] { RunSwapContinuation(pending); });
+			} else {
+				logger::warn("SwapItems: no SKSE task interface, transfer dropped");
+			}
+		}).detach();
 	}
 
 	// Applies the state change to one worn item, mirroring VSUFramework.psc. Unknown items are
@@ -275,10 +346,7 @@ namespace
 			return;
 		}
 
-		auto* oldExtra = SwapItems(a_actor, a_item, target, a_removeOldItems, a_forceWornItem);
-		if (a_removeOldItems && oldExtra) {
-			a_actor->RemoveItem(a_item.armor(), 1, RE::ITEM_REMOVE_REASON::kRemove, oldExtra, nullptr);
-		}
+		SwapItems(a_actor, a_item, target, a_removeOldItems, a_forceWornItem);
 	}
 }
 
