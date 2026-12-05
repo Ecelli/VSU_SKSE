@@ -7,6 +7,14 @@ Rules are read at data load and applied through the same state model as the orig
 has a state per `(modID, item, sex)`, and changing an actor's clothing means equipping the item
 defined for the requested state.
 
+## License
+
+This project is licensed under the GNU General Public License v3.0 (GPL-3.0).
+See the [LICENSE](LICENSE) file for details.
+
+Copyright (C) 2026 Ecelli
+
+
 ## Requirements
 
 - Skyrim Special Edition, Anniversary Edition or Skyrim VR (a single DLL serves all three).
