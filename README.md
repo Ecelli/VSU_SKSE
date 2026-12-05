@@ -9,8 +9,8 @@ defined for the requested state.
 
 ## Requirements
 
-- Skyrim Special Edition or Anniversary Edition (VR is not supported).
-- SKSE64 with Address Library.
+- Skyrim Special Edition, Anniversary Edition or Skyrim VR (a single DLL serves all three).
+- SKSE64 with Address Library (SKSEVR and its Address Library on VR).
 - The original `VSUFramework.esp`. This port does not ship it; keep it installed because other
   mods reference its `VSU_State1/2/3` keywords.
 
@@ -80,6 +80,10 @@ logs one line per clothing change plus warnings on failure.
 
 Windows only. Requirements: CMake ≥ 3.24, Visual Studio with the C++ workload, vcpkg (with
 `VCPKG_ROOT` set), and Skyrim SE installed (its path is read from the registry).
+
+The build targets SE, AE and VR in one DLL. Script/BSA packaging still uses the **SE** install
+path because VR ships no Papyrus compiler; on a machine with only VR installed that step is
+skipped (the DLL is still built).
 
 ```
 git submodule update --init --recursive
