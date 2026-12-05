@@ -95,3 +95,11 @@ build also copies its artifacts into `<SKYRIM_MODS_FOLDER>\VSU_SKSE - Full Relea
 
 - Original VSU Framework and its Papyrus implementation: 
 - **SeaSparrow**. SKSE template
+
+
+## License
+
+This project is licensed under the GNU General Public License v3.0 (GPL-3.0).
+See the [LICENSE](LICENSE) file for details.
+
+Copyright (C) 2026 Ecelli
