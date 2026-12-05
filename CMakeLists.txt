@@ -6,7 +6,7 @@ option(COPY_PSC "Copies any script sources to the MO2 directory (if specified). 
 
 # -------- Project ----------
 project(
-	TemplateProject
+	VSU_SKSE
 	VERSION 1.0.0
 	LANGUAGES CXX
 )
@@ -100,8 +100,6 @@ if (MSVC)
 endif ()
 
 set(DATA_DIR "${PROJECT_SOURCE_DIR}/Data")
-
-include(components.cmake)
 
 # ---- Post build ----
 if(DEFINED ENV{SKYRIM_MODS_FOLDER} AND IS_DIRECTORY "$ENV{SKYRIM_MODS_FOLDER}")
@@ -207,7 +205,6 @@ install(
 	FILES
 		"$<TARGET_FILE:${PROJECT_NAME}>"
 		"$<TARGET_PDB_FILE:${PROJECT_NAME}>"
-		"${DATA_DIR}/SKSE/Plugins/${PROJECT_NAME}.ini"
 	DESTINATION "SKSE/Plugins"
 	COMPONENT components
 )

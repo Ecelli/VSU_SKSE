@@ -11,10 +11,17 @@
     "fmt",
     "imgui",
     "jsoncpp",
-    "spdlog",
+    {
+      "name": "spdlog",
+      "version>=": "1.16.0",
+      "default-features": false,
+      "features": [
+        "wchar"
+      ]
+    },
     "simpleini",
     "rapidcsv",
     "xbyak"
   ],
-  "builtin-baseline": "ee12231b20c95013c6638d845d04c91559a1d1ff"
+  "builtin-baseline": "0a9c2fbb81bd5340c3bbc361af1212ad2bef3aa4"
 }
